@@ -4,7 +4,9 @@ name: Agent — Review A Pull Request
 # 리뷰한다.
 #
 # 무엇이 실행시키는가
-#   누군가 pull request에 `agent:review` 라벨을 단다.
+#   누군가 pull request에 `agent:review` 라벨을 단다. 구현자는 자기가 여는
+#   모든 pull request에 이 라벨을 직접 달고, agent-implement-spec.yml도
+#   마찬가지다. 다시 리뷰하거나 그 넘겨주기가 실패했을 때는 손으로 단다.
 #
 # 이 파일의 핵심: 기억이 없다
 #   이 워크플로는 구현 실행과 아무것도 공유하지 않는다. 세션도, 대화 기록도,

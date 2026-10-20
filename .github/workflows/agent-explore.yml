@@ -37,15 +37,26 @@ name: Agent — Explore The Tickets
 #   그것도 사람이 검토해야 하는 diff가 아니라 30초 만에 읽을 수 있는 글로
 #   알려 준다.
 #
-# 그리고 거기서 멈춘다
-#   탐색 결과는 이슈에 댓글로 올라가고, 실행은 거기서 끝난다. 당신이 댓글을
-#   읽고 결정한다. 만들려면 `agent:implement` 라벨을 붙이고, 아니면 그대로
-#   둔다. 워크플로가 쓸 수 없는 계획은 통째로 거부된다. 아무것도 쓰이지 않고,
-#   실행은 빨간색이 되며, 배치의 모든 이슈에 `agent:blocked`가 붙는다.
+# 그리고 자기 답에 따라 갈라진다
+#   계획의 모든 항목은 `tag`를 가진다. tag는
+#   .sandcastle/agent-workflows/explore/plan-schema.ts에 정의된 닫힌 enum이며,
+#   apply job이 이 값으로 분기한다.
+#
+#     easy-call       →  `agent:explore`를 `agent:implement`로 바꾼다. 이 라벨이
+#                        agent-implement.yml의 트리거다. 팩토리는 누가 시키지
+#                        않아도 계속 진행한다.
+#     그 밖의 tag     →  `needs-a-human`으로 바꾸고 멈춘다. 누군가 와서 봐야
+#                        한다.
+#     중복            →  tag와 상관없이 닫는다.
+#
+#   이것은 에이전트가 고른 값에 대한 apply job의 진짜 if/else다. 조심하라고
+#   부탁하는 프롬프트 문장이 아니다. 그리고 워크플로가 모르는 tag가 든 계획은
+#   통째로 거부된다. 아무것도 쓰이지 않고, 실행은 빨간색이 되며, 배치의 모든
+#   이슈에 `agent:blocked`가 붙는다.
 #
 # 실행 중의 라벨
 #   배치 목록을 뽑을 때 각 이슈의 `agent:explore`를 `agent:in-progress`로
-#   바꾼다. apply는 이슈에 댓글이 달리면 `agent:in-progress`를 뗀다. 실행이
+#   바꾼다. apply는 `agent:in-progress`를 그 이슈의 다음 라벨로 바꾼다. 실행이
 #   실패하면 `finish` job이 아직 진행 중인 모든 이슈에 `agent:blocked`를
 #   붙인다. 다시 시도하려면 `agent:explore`를 다시 붙인다.
 #
@@ -57,8 +68,13 @@ name: Agent — Explore The Tickets
 #   secrets.CLAUDE_CODE_OAUTH_TOKEN — 에이전트의 인증 토큰.
 #   secrets.FACTORY_PAT — 이 저장소에 대한 fine-grained personal access
 #     token. 이 워크플로가 GitHub에 하는 모든 호출이 이것을 쓴다. 배치 목록
-#     뽑기, 탐색 결과 올리기, 라벨 옮기기, 중복 닫기. 팩토리의 나머지 부분에도
-#     어차피 필요하므로 explore도 같은 토큰을 쓴다.
+#     뽑기, 탐색 결과 올리기, 라벨 옮기기, 중복 닫기. 이 토큰이 있어야 하는
+#     이유는 한 번의 연결 때문이다. 내장 GITHUB_TOKEN으로 붙인 라벨은 다른
+#     워크플로를 시작하지 않는다(NOT). 워크플로가 스스로를 계속 트리거하는
+#     루프를 막으려고 GitHub가 일부러 막아 둔 것이다. explore에서 implement로
+#     이어지는 사슬은 바로 우리가 원하는 루프이므로, `agent:implement`는 내장
+#     토큰이 아닌 토큰으로 붙여야 한다 — 그리고 그 토큰이 이미 있으니
+#     팩토리는 모든 일에 그것을 쓴다.
 #   secrets.GITHUB_TOKEN — Actions가 제공하며, 코드 checkout에만 쓴다.
 #     아래에서 job마다 범위를 정한다.
 #   `agent:explore` 라벨. 이 저장소를 새로 clone하면 이 라벨이 없고, 워크플로를
@@ -231,6 +247,10 @@ jobs:
                  then "The plan needs exactly one entry for each of \($batch)."
                  else empty end),
 
+                # 아래 분기가 아는 tag여야 한다.
+                ($plan[] | select(.tag | IN("easy-call", "needs-a-human", "blocked") | not)
+                 | "#\(.number) has a tag this workflow does not know: \(.tag)."),
+
                 # 올릴 내용이 있어야 한다.
                 ($plan[] | select((.comment // "") | test("\\S") | not)
                  | "#\(.number) has an empty comment."),
@@ -250,10 +270,21 @@ jobs:
           fi
 
       - name: Apply the plan
+        # 아래의 모든 라벨은 FACTORY_PAT로 붙인다. `agent:implement`에서는 이것이
+        # 중요하다. 내장 토큰이 붙인 라벨은 `issues: labeled`를 발생시키지 않으므로
+        # agent-implement.yml이 깨어나지 않고, 사슬은 초록색 체크와 함께 소리
+        # 없이 여기서 끊긴다.
+        #
         # 탐색 결과 댓글에는 `<!-- factory:status -->` 태그를 달지 않는다(NOT).
         # 구현자가 가장 읽어야 하는 것이 바로 이 댓글이다.
         run: |
           set -euo pipefail
+          # 이 저장소를 새로 clone하면 아직 이 라벨들이 없다.
+          gh label create "needs-a-human" --color D93F0B \
+            --description "The factory stopped here" || true
+          gh label create "agent:implement" --color 5319E7 \
+            --description "Hand this issue to the implementer agent" || true
+
           # nullglob: 스크린샷이 없는 이슈에는 --attach가 붙지 않는다.
           shopt -s nullglob
 
@@ -262,11 +293,14 @@ jobs:
           for n in $(jq -r '.issues | sort_by([.duplicate_of != null, .number]) | .[].number' /tmp/plan.json); do
             entry="$(jq -c --argjson n "$n" '.issues[] | select(.number == $n)' /tmp/plan.json)"
             dup="$(jq -r '.duplicate_of // empty' <<< "$entry")"
+            tag="$(jq -r '.tag' <<< "$entry")"
 
             if [ -n "$dup" ]; then
               next="Closed as duplicate of #$dup."
+            elif [ "$tag" = "easy-call" ]; then
+              next="Easy call. Handed to the implementer. Nobody is being asked first."
             else
-              next="Explored. Settle the open questions, then label \`agent:implement\` yourself."
+              next="Stopped at \`$tag\`. Settle the open questions, then label \`agent:implement\` yourself."
             fi
 
             jq -r '.comment' <<< "$entry" > /tmp/comment.md
@@ -277,12 +311,18 @@ jobs:
             for png in /tmp/evidence/"$n"-*.png; do attach+=(--attach "$png"); done
             gh issue comment "$n" --body-file /tmp/comment.md "${attach[@]}"
 
-            # `agent:in-progress`를 뗀다. 이 이슈는 끝났으므로 finish job이
-            # 건드리지 않는다.
-            gh issue edit "$n" --remove-label "agent:in-progress"
+            # 분기. 어느 경로든 `agent:in-progress`를 뗀다. 이 이슈는 끝났으므로
+            # finish job이 건드리지 않는다.
             if [ -n "$dup" ]; then
+              gh issue edit "$n" --remove-label "agent:in-progress"
               gh api --method PATCH "repos/$GH_REPO/issues/$n" \
                 -f state=closed -f state_reason=duplicate --silent
+            elif [ "$tag" = "easy-call" ]; then
+              gh issue edit "$n" \
+                --remove-label "agent:in-progress" --add-label "agent:implement"
+            else
+              gh issue edit "$n" \
+                --remove-label "agent:in-progress" --add-label "needs-a-human"
             fi
           done
 

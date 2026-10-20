@@ -11,6 +11,10 @@ name: Agent — Implement A Ticket
 #   에이전트가 커밋한 내용으로 DRAFT 풀 리퀘스트를 연다. 언제나 draft다.
 #   *빌드*에서 없앤 사람의 확인 지점을 *병합*에서는 없애지 않았다.
 #
+#   그다음 그 풀 리퀘스트를 리뷰어에게 넘긴다. `agent:review`를 붙이면
+#   agent-review.yml이 시작된다. 리뷰어는 판정을 올린 뒤 PR을 ready로 바꾼다.
+#   병합은 여전히 사람의 몫이다.
+#
 #   실행마다 자기만의 브랜치 `agent/issue-<n>-<run id>`로 push한다. 재시도는
 #   앞선 실행이 남긴 브랜치에 절대 push하지 않으므로, push를 거부할 것이 없고
 #   어떤 실행의 작업도 사라지지 않는다. 한 티켓에 실행이 두 번이면 풀 리퀘스트도
@@ -29,8 +33,9 @@ name: Agent — Implement A Ticket
 #     GitHub와 통신하는 모든 step이 이것을 쓴다. 티켓 읽기, push, 풀 리퀘스트
 #     열기, 댓글 달기. 팩토리 전체에 토큰 하나를 쓰는 이유는 어떤 단계에는
 #     어차피 필요하기 때문이다 — 기본 설정에서 내장 GITHUB_TOKEN은 풀
-#     리퀘스트를 아예 열 수 없고, 이 토큰이 붙인 라벨은 어떤 워크플로도
-#     시작하지 않는다.
+#     리퀘스트를 아예 열 수 없고, 그 토큰이 붙인 라벨은 어떤 워크플로도
+#     시작하지 않는다. 그 두 번째 연결이 리뷰어를 시작하는 라벨
+#     `agent:review`다.
 #   secrets.GITHUB_TOKEN — Actions가 제공하며, 이제 한 가지에만 쓴다.
 #     checkout이다. 아래 `permissions:` 블록이 그에 맞게 권한을 줄인다.
 #   `agent:implement` 라벨. 이 저장소를 새로 clone하면 이 라벨이 없고,
@@ -240,7 +245,7 @@ jobs:
             echo "---"
             echo ""
             echo "Closes #${ISSUE_NUMBER}. Built unattended by [this run](${RUN_URL})."
-            echo "Nobody has read this yet. That is what the draft state is for."
+            echo "The reviewer has been asked to read it. It stays a draft until the verdict is posted."
           } >> "$body_file"
 
           # nullglob: 스크린샷이 없으면 --attach도 없고, PR은 그래도 열린다.
@@ -256,6 +261,25 @@ jobs:
             --body-file "$body_file" \
             "${attach[@]}")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the pull request to the reviewer
+        id: handoff
+        env:
+          # The other hop that needs FACTORY_PAT. agent-review.yml triggers
+          # on `pull_request: [labeled]`, and a label applied with the
+          # built-in token starts no workflow. With GITHUB_TOKEN the label
+          # lands, the run goes green, and the reviewer never wakes.
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          set -euo pipefail
+          gh label create "agent:review" --color 5319E7 \
+            --description "Ask the review workflow to read this pull request" || true
+
+          # No `|| true` here, on purpose. If this fails, the chain has
+          # stopped at its last hop, and a red run says so. A green run over
+          # a chain that stopped says nothing.
+          gh pr edit "$PR_URL" --add-label "agent:review"
 
       - name: Mark blocked on failure
         if: failure()
@@ -273,7 +297,15 @@ jobs:
           where=""
           [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
           retry=""
-          [ "$JOB_STATUS" = "failure" ] && retry=" Re-add \`agent:implement\` to retry."
+          if [ "$JOB_STATUS" = "failure" ]; then
+            if [ -n "$PR_URL" ]; then
+              # 풀 리퀘스트는 있다. 넘겨주기만 실패했으므로, implement를 새로
+              # 실행하면 두 번째 풀 리퀘스트가 생긴다.
+              retry=" The pull request was not handed to the reviewer. Add \`agent:review\` to it to have it reviewed."
+            else
+              retry=" Re-add \`agent:implement\` to retry."
+            fi
+          fi
           # 태그를 달아 두므로, 이 티켓의 다음 실행은 이 댓글을 티켓 내용에서 뺀다.
           gh issue comment "$ISSUE_NUMBER" --body \
             "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
