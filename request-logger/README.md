@@ -1,393 +1,294 @@
 # request-logger
 
-A small proxy with no dependencies. It sits between your coding agent and the
-model provider's API, and writes a **readable Markdown document for every
-request**: the real system prompt, the tool definitions, and the messages your
-agent sends to the model.
+의존성이 없는 작은 프록시입니다. 코딩 에이전트와 모델 제공자의 API 사이에
+자리 잡고, **요청마다 읽기 쉬운 Markdown 문서**를 하나씩 씁니다. 실제 시스템
+프롬프트, 도구 정의, 에이전트가 모델에 보내는 메시지가 그 안에 담깁니다.
 
-It was built for the AI Coding Crash Course so that you can _see_ what actually
-goes over the wire.
+AI Coding Crash Course를 위해 만들었습니다. 실제로 네트워크를 타고 무엇이
+오가는지 _직접 볼_ 수 있게 하려는 것입니다.
 
-## Run it
+## 실행하기
 
 ```bash
 npm run request-logger
 ```
 
-The first time you run it, it asks which agent you use, then which model
-provider you use with it. (OMP is the one exception: it has no fixed provider
-of its own, so it skips straight to the base URL question below.) Last, it
-asks whether to remember your answer. Say no if you swap agents often, and it
-asks again every time. It then prints the exact command for your setup, and
-starts listening.
+처음 실행하면 어떤 에이전트를 쓰는지 묻고, 이어서 그 에이전트와 함께 어떤 모델
+제공자를 쓰는지 묻습니다. (OMP만은 예외입니다. OMP에는 고정된 제공자가 없으므로
+곧바로 아래의 base URL 질문으로 넘어갑니다.) 마지막으로 답을 기억할지 묻습니다.
+에이전트를 자주 바꾼다면 아니라고 답하세요. 그러면 매번 다시 묻습니다. 그다음
+여러분의 설정에 맞는 정확한 명령을 출력하고, 요청을 받기 시작합니다.
 
-It keeps listening until you stop it. Press **Ctrl+C** to stop it. The console
-says so too.
+멈출 때까지 계속 요청을 받습니다. 멈추려면 **Ctrl+C**를 누르세요. 콘솔에도 그렇게
+안내됩니다.
 
-Both questions end with **Other, or not sure**. Pick it if your setup is not in
-the list, and the tool gives you a link to ask for it.
+두 질문 모두 마지막 선택지는 **Other, or not sure**입니다. 여러분의 설정이 목록에
+없으면 이것을 고르세요. 요청을 남길 수 있는 링크를 알려 줍니다.
 
-The provider question has a second way out, too: **Custom base URL**. Pick it
-if your provider is not in the list but you know its base URL — a local model
-server such as Ollama, or a smaller hosted provider such as DeepSeek, say. It
-asks two questions instead of showing you a dead end:
+제공자 질문에는 다른 출구가 하나 더 있습니다. **Custom base URL**입니다. 제공자가
+목록에 없지만 base URL을 알고 있다면 이것을 고르세요. 예를 들어 Ollama 같은 로컬
+모델 서버나 DeepSeek 같은 작은 호스팅 제공자입니다. 막다른 길을 보여 주는 대신
+두 가지를 묻습니다.
 
-- the base URL of the model server you want to log, for example
-  `http://localhost:11434` for Ollama, or `https://api.deepseek.com` for
-  DeepSeek; and
-- which wire format it speaks — OpenAI-compatible, Anthropic-compatible, or
-  "not sure", if you do not know.
+- 기록하려는 모델 서버의 base URL. 예를 들어 Ollama는 `http://localhost:11434`,
+  DeepSeek는 `https://api.deepseek.com`입니다.
+- 그 서버가 쓰는 wire format. OpenAI-compatible, Anthropic-compatible, 또는 모르면
+  "not sure"입니다.
 
-If you are not sure, pick "not sure". The tool still logs everything; it just
-shows you the raw JSON instead of a fully readable render, because it cannot
-safely guess a shape you did not tell it. See "What you get" below.
+확실하지 않으면 "not sure"를 고르세요. 도구는 여전히 모든 것을 기록합니다. 다만
+알려 주지 않은 형태를 안전하게 추측할 수 없으므로, 완전히 읽기 쉬운 렌더 대신
+원본 JSON을 보여 줍니다. 아래 "결과물"을 보세요.
 
-For **OpenCode** with an **OpenAI-compatible** custom target, and for **every**
-**Pi** custom target, the wizard also tries the unauthenticated `/v1/models`
-endpoint and offers any model IDs it finds. You can always enter an ID
-manually, and the wizard falls back to manual entry if discovery fails.
-Endpoints that require credentials for model listing are not supported.
+**OpenCode**의 **OpenAI-compatible** custom 대상과 **모든** **Pi** custom 대상에서는
+마법사가 인증 없는 `/v1/models` 엔드포인트도 시도해 보고, 찾은 모델 ID를
+제안합니다. ID는 언제든 직접 입력할 수 있고, 탐색이 실패하면 마법사는 직접 입력으로
+돌아갑니다. 모델 목록 조회에 자격 증명이 필요한 엔드포인트는 지원하지 않습니다.
 
-- OpenCode's printed command uses a temporary `OPENCODE_CONFIG_CONTENT`
-  provider for that one run, merged with your existing OpenCode configuration
-  without editing its file.
-- Pi has no such temporary option, so the selected model is written into
-  `~/.pi/agent/models.json` alongside the base URL, replacing that provider's
-  built-in model list with the one you chose. Without this, Pi would keep
-  offering its built-in model names (`gpt-4o`, and the like), which almost
-  never exist on a custom server — the agent would start but every turn would
-  fail.
-- Pi asks for a model on every wire format, including Anthropic-compatible —
-  but discovery itself only ever checks the OpenAI-style `/v1/models` listing
-  endpoint, which an Anthropic-compatible server often does not expose. If
-  discovery finds nothing there, that is expected, and typing the model ID by
-  hand is the normal path, not a sign something is broken.
+- OpenCode용으로 출력되는 명령은 그 한 번의 실행에만 쓰는 임시
+  `OPENCODE_CONFIG_CONTENT` 제공자를 사용합니다. 기존 OpenCode 설정과 병합되며,
+  설정 파일은 수정하지 않습니다.
+- Pi에는 그런 임시 옵션이 없으므로, 선택한 모델을 base URL과 함께
+  `~/.pi/agent/models.json`에 씁니다. 이때 그 제공자의 내장 모델 목록을 여러분이
+  고른 것으로 바꿉니다. 이렇게 하지 않으면 Pi는 계속 내장 모델 이름(`gpt-4o` 등)을
+  제안하는데, 이런 이름은 custom 서버에 거의 존재하지 않습니다. 에이전트는
+  시작되지만 매 턴이 실패합니다.
+- Pi는 Anthropic-compatible을 포함해 모든 wire format에서 모델을 묻습니다. 하지만
+  탐색은 OpenAI 스타일의 `/v1/models` 목록 엔드포인트만 확인하는데,
+  Anthropic-compatible 서버는 이것을 제공하지 않는 경우가 많습니다. 그곳에서 아무것도
+  찾지 못하는 것은 예상된 일이며, 모델 ID를 직접 입력하는 것이 정상 경로입니다.
+  무언가 고장 났다는 신호가 아닙니다.
 
-To change a remembered answer:
+기억된 답을 바꾸려면:
 
 ```bash
 npm run request-logger -- --force
 ```
 
-This forgets the old answer first, then keeps the new one in its place. It does
-not ask whether to remember, because you already said yes once. If you pick an
-agent that cannot be logged, nothing is kept, and the old answer is gone too.
+먼저 예전 답을 잊고, 그 자리에 새 답을 저장합니다. 이미 한 번 기억하겠다고 답했으므로
+기억할지 다시 묻지 않습니다. 기록할 수 없는 에이전트를 고르면 아무것도 저장되지 않고,
+예전 답도 사라집니다.
 
-To use a different port:
+다른 포트를 쓰려면:
 
 ```bash
 PORT=9000 npm run request-logger
 ```
 
-On Windows, run that in PowerShell (not Command Prompt) as:
+Windows에서는 (Command Prompt가 아니라) PowerShell에서 다음처럼 실행합니다.
 
 ```powershell
 $env:PORT = 9000; npm run request-logger
 ```
 
-A remembered answer is kept in `request-logger/.agent-choice.json`, which is
-gitignored. It holds your choice only. The host, the renderer and the command are
-worked out again on every start, so an update to this tool reaches you without
-you having to clear anything.
+기억된 답은 `request-logger/.agent-choice.json`에 저장되며, 이 파일은 gitignore되어
+있습니다. 여기에는 여러분의 선택만 들어 있습니다. 호스트, 렌더러, 명령은 시작할
+때마다 다시 계산되므로, 이 도구가 업데이트되면 아무것도 지우지 않아도 그대로
+반영됩니다.
 
-The one exception is a **Custom base URL** answer. There is no catalogue entry
-for it to be worked out from — you typed it — so the base URL and the wire
-format you chose are saved in the file too, alongside your choice. OpenCode's
-OpenAI-compatible custom route, and every Pi custom route, also save the
-selected model ID, so a remembered choice starts without repeating discovery.
-Everything else about a custom answer still behaves the same way: change it
-any time with `--force`, and it is never kept for an agent that cannot be
-logged.
+유일한 예외는 **Custom base URL** 답입니다. 이 답은 여러분이 직접 입력한 것이라
+계산의 근거가 될 카탈로그 항목이 없습니다. 그래서 base URL과 고른 wire format도
+선택과 함께 파일에 저장됩니다. OpenCode의 OpenAI-compatible custom 경로와 모든 Pi
+custom 경로는 선택한 모델 ID도 저장하므로, 기억된 선택으로 시작할 때 탐색을 반복하지
+않습니다. 그 밖에 custom 답의 동작은 똑같습니다. 언제든 `--force`로 바꿀 수 있고,
+기록할 수 없는 에이전트에 대해서는 절대 저장되지 않습니다.
 
-## The agents
+## 에이전트
 
-The tool prints the correct command for you, so you do not have to copy anything
-from this table. It is here so you can see what is supported before you start.
+도구가 올바른 명령을 출력해 주므로 이 표에서 아무것도 복사할 필요는 없습니다. 시작하기
+전에 무엇이 지원되는지 볼 수 있도록 둔 표입니다.
 
-| Agent           | Works | What you need                                                                            |
-| --------------- | ----- | ---------------------------------------------------------------------------------------- |
-| Claude Code     | Yes   | One command. Works with a subscription login, an Anthropic API key, or Google Vertex AI. |
-| Codex           | Yes   | One flag. A subscription or an API key works.                                            |
-| GitHub Copilot  | Yes   | Your normal subscription login.                                                          |
-| OpenCode        | Yes   | One command, or a config file.                                                           |
-| Pi              | Yes   | A config file. Pi has no base URL variable.                                              |
-| OMP             | Yes   | A YAML config file. Point it at any backend.                                             |
-| Gemini CLI      | Yes   | One command. The free Google login works.                                                |
-| Antigravity CLI | Yes   | A config file and a real Gemini API key — see below.                                     |
-| Junie           | Yes   | A config file, and a real API key pasted in — see below.                                 |
-| Cursor CLI      | No    | Nothing can make it work. See below.                                                     |
-| Amp             | No    | Nothing can make it work. See below.                                                     |
+| 에이전트        | 동작   | 필요한 것                                                                             |
+| --------------- | ------ | ------------------------------------------------------------------------------------- |
+| Claude Code     | 예     | 명령 하나. 구독 로그인, Anthropic API 키, Google Vertex AI 모두 됩니다.               |
+| Codex           | 예     | 플래그 하나. 구독이나 API 키 모두 됩니다.                                             |
+| GitHub Copilot  | 예     | 평소 쓰는 구독 로그인.                                                                |
+| OpenCode        | 예     | 명령 하나, 또는 설정 파일.                                                            |
+| Pi              | 예     | 설정 파일. Pi에는 base URL 변수가 없습니다.                                           |
+| OMP             | 예     | YAML 설정 파일. 어떤 백엔드든 가리킬 수 있습니다.                                     |
+| Gemini CLI      | 예     | 명령 하나. 무료 Google 로그인으로 됩니다.                                             |
+| Antigravity CLI | 예     | 설정 파일과 실제 Gemini API 키. [AGENT-NOTES.md](./AGENT-NOTES.md)를 보세요.          |
+| Junie           | 예     | 설정 파일과 직접 붙여 넣는 실제 API 키. [AGENT-NOTES.md](./AGENT-NOTES.md)를 보세요.  |
+| Cursor CLI      | 아니요 | 어떤 방법으로도 동작하게 할 수 없습니다. [AGENT-NOTES.md](./AGENT-NOTES.md)를 보세요. |
+| Amp             | 아니요 | 어떤 방법으로도 동작하게 할 수 없습니다. [AGENT-NOTES.md](./AGENT-NOTES.md)를 보세요. |
 
-Any other provider — a local model server, or a smaller hosted one — works
-through **Custom base URL**, above, on any agent in this table except Cursor
-and Amp.
+그 밖의 제공자(로컬 모델 서버나 작은 호스팅 제공자)는 위의 **Custom base URL**로,
+이 표에서 Cursor와 Amp를 뺀 모든 에이전트에서 쓸 수 있습니다.
 
-### Claude Code on Google Vertex AI
+에이전트별 주의 사항(Vertex AI의 Claude Code, Antigravity CLI, Junie, Cursor와 Amp)은
+[AGENT-NOTES.md](./AGENT-NOTES.md)에 있습니다.
 
-If your Claude Code already talks to Vertex AI (`CLAUDE_CODE_USE_VERTEX=1` is
-set), pick **Google Vertex AI** at the provider question instead of
-**Anthropic**. Vertex mode reads a different variable for a base-URL
-override — `ANTHROPIC_VERTEX_BASE_URL`, not `ANTHROPIC_BASE_URL` — because
-`ANTHROPIC_BASE_URL` belongs to the direct-API code path and is silently
-ignored once Vertex mode is on. Picking **Anthropic** here while
-`CLAUDE_CODE_USE_VERTEX=1` is set is the most common way a Vertex student's
-logs folder stays empty with no error at all.
+## 관찰자 효과
 
-This route only covers `CLOUD_ML_REGION=global`, the default and most common
-setting. A regional value (`us-east5`, say) talks to a different host and
-is not wired up yet — ask for it via the issue tracker if you hit this.
+무언가를 지켜보는 일이 그 대상을 바꿀 수 있습니다.
 
-### Antigravity CLI
+Claude Code는 정확히 한 호스트만 신뢰합니다. 다른 곳을 가리키게 하면 tool search를
+끕니다. 즉 도구를 미뤄 두지 않고 모든 도구 스키마를 요청에 써 넣습니다. 그러면 캡처가
+실제보다 커지고 형태도 달라집니다. 진실을 보여 주는 것이 존재 이유인 도구에게 바라는
+것과 정반대입니다.
 
-Antigravity CLI (`agy`) is a separate Google product from Gemini CLI — a
-different binary, a different agent harness — not a rebrand of it. Its API-key
-route, though, stores its settings under Gemini CLI's own directory
-(`~/.gemini/antigravity-cli/settings.json`) and calls the public Gemini API
-directly, reading the exact same `GOOGLE_GEMINI_BASE_URL` variable Gemini
-CLI's own API-key route reads. That means the existing `gemini` renderer
-already reads this capture correctly — no new wire format was needed, only a
-catalogue entry.
+이 도구가 출력하는 명령은 `ENABLE_TOOL_SEARCH=true`를 설정해 이 효과를 끕니다.
 
-Two things must both be true before Antigravity CLI takes this route at all,
-rather than falling back to its own account sign-in:
+같은 프롬프트로 이 도구를 통해 측정한 결과입니다.
 
-- `modelProvider` is `"gemini"` in the settings file the wizard writes for you, and
-- `GEMINI_API_KEY` is exported in your shell — this tool does not set it, the
-  same way it does not set `ANTHROPIC_API_KEY` for Claude Code's own API-key
-  route.
-
-Only this API-key route is covered. Antigravity CLI's default account
-sign-in was not verified — Antigravity CLI is closed source, and public
-reporting on the related Antigravity IDE suggests its account-login traffic
-can go to a different, internal host rather than the Code Assist host Gemini
-CLI's own free login uses. Ask for it via the issue tracker if you need it
-logged.
-
-### Junie
-
-Junie is BYOK across several backends, with no fixed host of its own — the
-same shape as OMP — so it goes through the base URL and wire format
-questions like a custom target does, picking a real Anthropic-compatible or
-OpenAI-compatible template depending which you choose. It writes a proxy
-entry to `~/.junie/config.json` (user scope; a project-scope file at
-`<project-root>/.junie/config.json` takes precedence if you have one — see
-Junie's own docs), merged in alongside whatever else is already there.
-
-Junie is the one agent here with no existing login for this tool to pass
-through. Its custom-proxy mechanism bypasses JetBrains AI authentication
-entirely, so the printed config carries a placeholder header line and you
-paste in a real API key yourself — an Anthropic key on the
-Anthropic-compatible route, an OpenAI key on the OpenAI-compatible one.
-Treat that file the way you would any other file holding a real key: do not
-commit it.
-
-### Why Cursor and Amp cannot work
-
-This is the most interesting thing in the whole lesson, so it is worth saying
-clearly.
-
-Some vendors build the system prompt **on your machine** and send it to the
-model. You can read that, because it goes past your network card.
-
-Some vendors build the system prompt **on their servers**. Your machine sends
-your message and very little else. The prompt and the tool list are added after
-your request arrives at their server.
-
-Cursor and Amp are the second kind. Search the whole shipped Cursor bundle and
-you will find no system prompt text and no tool schemas at all. No proxy can
-read what your machine never sends. This is not a limit of this tool. It is a
-property of the product.
-
-If you use Cursor or Amp, install one of the other agents to follow the lesson.
-
-## The Observer Effect
-
-Watching a thing can change the thing.
-
-Claude Code trusts exactly one host. When you point it somewhere else, it turns
-off tool search. That means it stops deferring tools and writes every tool
-schema into the request instead. Your capture is then bigger than a real one and
-has a different shape. That is the opposite of what you want from a tool whose
-whole job is to show you the truth.
-
-The command this tool prints for you sets `ENABLE_TOOL_SEARCH=true`, which turns
-the effect off.
-
-Measured through this tool with the same prompt:
-
-| Run                            | Capture size |
+| 실행                           | 캡처 크기    |
 | ------------------------------ | ------------ |
-| Base URL only                  | 63,596 bytes |
-| With `ENABLE_TOOL_SEARCH=true` | 39,013 bytes |
+| base URL만                     | 63,596 bytes |
+| `ENABLE_TOOL_SEARCH=true` 포함 | 39,013 bytes |
 
-That is 39% smaller, and the tool-search tool appears only in the second
-capture.
+39% 더 작고, tool-search 도구는 두 번째 캡처에만 나타납니다.
 
-## What you get
+## 결과물
 
-Every request writes three files to `request-logger/logs/`, which is gitignored.
-They share a base name such as `2026-07-07T14-32-05-123_claude-code`:
+요청마다 gitignore된 `request-logger/logs/`에 파일 세 개를 씁니다. 세 파일은
+`2026-07-07T14-32-05-123_claude-code` 같은 기본 이름을 공유합니다.
 
-| File            | Contents                                 |
-| --------------- | ---------------------------------------- |
-| `.md`           | The readable render. Start here.         |
-| `.request.txt`  | The request body exactly as it was sent. |
-| `.response.txt` | The raw response stream.                 |
+| 파일            | 내용                               |
+| --------------- | ---------------------------------- |
+| `.md`           | 읽기 쉬운 렌더. 여기서 시작하세요. |
+| `.request.txt`  | 보낸 그대로의 요청 본문.           |
+| `.response.txt` | 원본 응답 스트림.                  |
 
-The `.md` file uses **XML tags** (`<request>`, `<system-prompt>`, `<tools>`,
-`<messages>`, `<response>`) to mark its sections, because the captured content is
-full of its own Markdown headings. It is complete and not truncated, so it is a
-trustworthy readout of what the model received.
+`.md` 파일은 섹션을 표시하는 데 **XML 태그**(`<request>`, `<system-prompt>`,
+`<tools>`, `<messages>`, `<response>`)를 씁니다. 캡처한 내용 자체가 Markdown 제목으로
+가득하기 때문입니다. 잘리지 않은 완전한 내용이므로, 모델이 받은 것을 믿을 수 있게
+보여 줍니다.
 
-If you picked "not sure" for a custom base URL's wire format, the `.md` file
-holds pretty-printed JSON instead of that fully tagged render — there is no
-system prompt or tool section, because the tool was not told the shape needed
-to find them. Nothing is lost: it is still the whole request and response, just
-less readable. Run with `--force` and pick the real wire format once you know
-it, and the tagged render takes over from the next request.
+custom base URL의 wire format으로 "not sure"를 골랐다면, `.md` 파일에는 완전히
+태그된 렌더 대신 보기 좋게 정리된 JSON이 들어 있습니다. 시스템 프롬프트나 도구
+섹션은 없습니다. 그것들을 찾는 데 필요한 형태를 도구가 전달받지 못했기 때문입니다.
+잃는 것은 없습니다. 여전히 요청과 응답 전체이며, 덜 읽기 쉬울 뿐입니다. 실제 wire
+format을 알게 되면 `--force`로 실행해 그것을 고르세요. 다음 요청부터 태그된 렌더가
+쓰입니다.
 
-Secret headers (`authorization`, `x-api-key`, `api-key`) are hidden in the `.md`
-file and are never written to the `.txt` files.
+비밀 헤더(`authorization`, `x-api-key`, `api-key`)는 `.md` 파일에서 가려지고,
+`.txt` 파일에는 절대 쓰이지 않습니다.
 
-Some agents compress the request body. The `.md` file shows the decoded body so
-that you can read it. The `.request.txt` file keeps the bytes exactly as they
-were sent, so you can still replay it.
+어떤 에이전트는 요청 본문을 압축합니다. `.md` 파일은 읽을 수 있도록 디코딩한 본문을
+보여 줍니다. `.request.txt` 파일은 보낸 바이트를 그대로 보관하므로 여전히 재전송할
+수 있습니다.
 
-## How it works
+## 동작 방식
 
-- One process, one port, **one upstream host**. Your choice decides where
-  requests go and how they are read. The tool does not guess from the URL,
-  because several agents share the same URLs and guessing gets them wrong.
-- Your real auth header passes through untouched, so your requests authenticate
-  normally. The tool only reads a copy on the way past.
-- Responses are **streamed straight back** as they arrive, so your agent behaves
-  exactly as it would without the tool.
+- 프로세스 하나, 포트 하나, **upstream 호스트 하나**. 여러분의 선택이 요청을 어디로
+  보내고 어떻게 읽을지 정합니다. 도구는 URL로 추측하지 않습니다. 여러 에이전트가 같은
+  URL을 공유해서 추측하면 틀리기 때문입니다.
+- 실제 인증 헤더는 건드리지 않고 그대로 통과하므로 요청은 평소처럼 인증됩니다. 도구는
+  지나가는 사본을 읽기만 합니다.
+- 응답은 도착하는 대로 **곧바로 스트리밍되어** 돌아가므로, 에이전트는 도구가 없을
+  때와 똑같이 동작합니다.
 
-### One message is not one request
+### 메시지 하나가 요청 하나는 아닙니다
 
-A single message you send is often **not** a single API request. A typical
-Claude Code turn fans out into:
+여러분이 보내는 메시지 하나는 대개 API 요청 하나가 **아닙니다**. 전형적인 Claude Code
+턴은 다음처럼 여러 요청으로 퍼집니다.
 
-- **one** real generation call, which is the only one that produces a reply, and
-  the one whose request holds the full system prompt and tools; and
-- **many** token-counting calls, which are housekeeping. They measure sizes for
-  the context bar, for caching and for compaction, and they return a number
-  rather than model output.
+- 실제 생성 호출 **하나**. 응답을 만드는 유일한 호출이며, 요청에 전체 시스템
+  프롬프트와 도구가 들어 있는 호출입니다.
+- 토큰 계산 호출 **여러 개**. 이것은 관리용입니다. 컨텍스트 막대, 캐싱, 컴팩션을
+  위해 크기를 재며, 모델 출력이 아니라 숫자를 돌려줍니다.
 
-Housekeeping calls carry no model output, so the tool **forwards them but does
-not log them**. Your logs folder therefore holds real turns only. You still see a
-`(housekeeping, not logged)` line in the console when they happen, so the fan-out
-stays visible.
+관리용 호출에는 모델 출력이 없으므로, 도구는 이것들을 **전달하지만 기록하지는
+않습니다**. 그래서 logs 폴더에는 실제 턴만 남습니다. 관리용 호출이 일어나면 콘솔에
+`(housekeeping, not logged)` 줄이 계속 보이므로, 요청이 퍼지는 모습은 여전히 볼 수
+있습니다.
 
-Different agents fan out differently, and that is worth watching:
+에이전트마다 퍼지는 방식이 다르고, 지켜볼 만합니다.
 
-- **OpenCode** never counts tokens. Instead it makes a second call with a small
-  model to title the thread, so one turn writes exactly two captures.
-- **Pi** never counts tokens at all, so every file is a real turn.
-- **Gemini** on the free Google login makes several extra calls that carry no
-  prompt. Those are not logged either.
+- **OpenCode**는 토큰을 세지 않습니다. 대신 작은 모델로 스레드 제목을 붙이는 두 번째
+  호출을 하므로, 한 턴에 캡처가 정확히 두 개 쓰입니다.
+- **Pi**는 토큰을 전혀 세지 않으므로 모든 파일이 실제 턴입니다.
+- 무료 Google 로그인을 쓰는 **Gemini**는 프롬프트가 없는 추가 호출을 여러 번 합니다.
+  이것들도 기록하지 않습니다.
 
-### If your logs folder fills up in seconds
+### logs 폴더가 몇 초 만에 가득 찬다면
 
-Some agents retry a failing call immediately and with no backoff. If the
-call keeps failing the same way — a wrong base URL scheme, a bad model ID,
-bad credentials — that turns into a tight loop of real requests, each one a
-genuine POST the tool would otherwise write a full capture for. Left
-unchecked, that is thousands of near-identical files in a few seconds.
+어떤 에이전트는 실패한 호출을 backoff 없이 즉시 재시도합니다. 호출이 같은 방식으로
+계속 실패하면(잘못된 base URL scheme, 잘못된 모델 ID, 잘못된 자격 증명) 실제 요청의
+촘촘한 루프가 됩니다. 각각이 진짜 POST라서, 도구는 원래대로라면 매번 전체 캡처를
+씁니다. 그냥 두면 몇 초 만에 거의 같은 파일이 수천 개 생깁니다.
 
-Once the same method, path and status code repeats more than 20 times inside
-2 seconds, this tool stops writing a capture for every repeat. It still
-forwards every one of them untouched, so your agent is not affected; it just
-stops filling your disk and your terminal with duplicates. You get one loud
-warning naming the call and the likely causes, then a single summary line
-every 500 repeats for as long as the loop continues.
+같은 method, path, status code가 2초 안에 20번 넘게 반복되면, 이 도구는 반복될
+때마다 캡처를 쓰는 일을 멈춥니다. 모든 요청은 여전히 건드리지 않고 전달하므로
+에이전트에는 영향이 없습니다. 다만 디스크와 터미널을 중복으로 채우는 일을 멈춥니다.
+해당 호출과 가능한 원인을 알려 주는 눈에 띄는 경고가 한 번 나오고, 루프가 계속되는
+동안 500번 반복마다 요약 줄이 하나씩 나옵니다.
 
-The fix is always upstream of this tool: stop the agent, fix the base URL,
-model ID or credentials, and start again. `omp` hitting `http://` instead of
-`https://` on a provider's real API is the case this was built for — the
-plaintext request gets rejected in milliseconds with no retry guidance in the
-response, and some agents read that as "retry", not "give up."
+해결책은 언제나 이 도구보다 앞쪽에 있습니다. 에이전트를 멈추고 base URL, 모델 ID,
+자격 증명을 고친 뒤 다시 시작하세요. 이 기능은 `omp`가 제공자의 실제 API에
+`https://` 대신 `http://`로 요청하는 경우를 위해 만들었습니다. 평문 요청은 응답에
+재시도 안내 없이 몇 밀리초 만에 거부되는데, 어떤 에이전트는 이것을 "포기"가 아니라
+"재시도"로 읽습니다.
 
-## If your logs folder stays empty
+## logs 폴더가 계속 비어 있다면
 
-The failure modes here are quiet ones. An empty folder looks the same whichever
-of these happened:
+여기서 일어나는 실패는 조용합니다. 아래 중 무엇이 일어났든 빈 폴더는 똑같아 보입니다.
 
-1. **You changed agent and forgot to say so.** Run
-   `npm run request-logger -- --force`. The line at the top of the console names
-   the agent the tool currently thinks you use.
-2. **Your agent chose a WebSocket.** This tool reads HTTP. Some Copilot models,
-   and Pi's default transport, negotiate a WebSocket instead, and a WebSocket
-   turn writes no log at all. The printed command sets the right transport where
-   it can.
-3. **You are signed in a way that goes around the tool.** A ChatGPT sign-in on
-   OpenCode talks to a different host on purpose. Use an API key for that one.
-   Codex is different: pick the ChatGPT route in the wizard and it works.
-4. **You started your agent before setting the variable.** Agents read the
-   variable once, at startup.
-5. **You are on an older Codex, or following an older guide.** Codex used to
-   read an OPENAI_BASE_URL variable. Version 0.133.0 does not. It ignores the
-   variable in silence, so the only sign is an empty logs folder. Use the
-   command this tool prints.
+1. **에이전트를 바꾸고 알려 주지 않았습니다.** `npm run request-logger -- --force`를
+   실행하세요. 콘솔 맨 위 줄에 도구가 지금 여러분이 쓴다고 생각하는 에이전트가
+   나옵니다.
+2. **에이전트가 WebSocket을 골랐습니다.** 이 도구는 HTTP를 읽습니다. 일부 Copilot
+   모델과 Pi의 기본 transport는 대신 WebSocket을 협상하며, WebSocket 턴은 로그를 전혀
+   남기지 않습니다. 출력되는 명령은 가능한 곳에서 올바른 transport를 설정합니다.
+3. **도구를 우회하는 방식으로 로그인했습니다.** OpenCode의 ChatGPT 로그인은 의도적으로
+   다른 호스트와 통신합니다. 그 경우에는 API 키를 쓰세요. Codex는 다릅니다. 마법사에서
+   ChatGPT 경로를 고르면 동작합니다.
+4. **변수를 설정하기 전에 에이전트를 시작했습니다.** 에이전트는 시작할 때 변수를 한
+   번만 읽습니다.
+5. **예전 Codex를 쓰거나 예전 가이드를 따르고 있습니다.** Codex는 예전에
+   OPENAI_BASE_URL 변수를 읽었습니다. 0.133.0 버전은 읽지 않습니다. 아무 말 없이
+   변수를 무시하므로, 유일한 신호는 비어 있는 logs 폴더입니다. 이 도구가 출력하는
+   명령을 쓰세요.
 
-## How much this was tested
+## 얼마나 테스트했는가
 
-Be fair to the tool when you judge a failure.
+실패를 판단할 때 도구를 공정하게 봐 주세요.
 
-- **Claude Code on the direct Anthropic API, and OMP, are tested end to end.**
-  The measurements above are real, and OMP is run daily by the person who
-  built this tool.
-- **The others were verified** by reading the published code of each agent and
-  by driving them against a local listener. They were not each run through a
-  full course of the lesson. Claude Code on Google Vertex AI is in this
-  group — verified against Anthropic's own Vertex documentation, not yet
-  driven against a real Vertex project.
-- **Junie is the least-verified entry in the catalogue.** Junie CLI is
-  closed source, so unlike every other agent here its entry was not checked
-  against real source, only against JetBrains' published Junie CLI docs
-  (`config.json`, custom proxies, and CLI reference). It has not been driven
-  against a real Junie install. If the proxy `kind`, the config file's
-  precise shape, or the header format is wrong, that is the likely reason,
-  and the fix is one line in `agents.ts`.
-- **Antigravity CLI is verified against published docs only, the same way
-  Junie is.** Antigravity CLI is also closed source. Its API-key route was
-  checked against Google's own Antigravity CLI documentation (installation,
-  authentication and the `GOOGLE_GEMINI_BASE_URL` variable), not against real
-  source or a real install, and its account sign-in route was not verified
-  at all — see "Antigravity CLI" above for why that route is left out.
-- **A custom base URL is only as tested as the agent it is attached to.** The
-  base URL and wire format mechanism itself is tested directly (see
-  `agents.test.ts`); a specific third-party server behind it has not
-  necessarily been driven end to end.
-- **Windows is not tested end to end either.** WSL and Git Bash need no
-  special handling — they are POSIX shells, so they use the same command as
-  Mac and Linux. Native PowerShell gets its own `$env:NAME = 'value'` syntax
-  instead (see `withEnv` in `agents.ts`), verified by unit test but not by
-  running a real agent against it on Windows. Command Prompt (`cmd.exe`) is
-  not supported; use PowerShell, which is the default terminal in Windows
-  Terminal and VS Code.
+- **직접 Anthropic API를 쓰는 Claude Code와 OMP는 처음부터 끝까지 테스트했습니다.**
+  위의 측정값은 실제 값이며, OMP는 이 도구를 만든 사람이 매일 씁니다.
+- **나머지는 검증했습니다.** 각 에이전트의 공개 코드를 읽고 로컬 리스너에 대고
+  실행해 보았습니다. 각각을 수업 전 과정으로 돌려 보지는 않았습니다. Google Vertex AI의
+  Claude Code도 이 그룹입니다. Anthropic의 Vertex 문서로 검증했지만 실제 Vertex
+  프로젝트에 대고 실행해 보지는 않았습니다.
+- **Junie는 카탈로그에서 가장 덜 검증된 항목입니다.** Junie CLI는 소스가 공개되어
+  있지 않아서, 다른 모든 에이전트와 달리 실제 소스로 확인하지 못했고 JetBrains가
+  공개한 Junie CLI 문서(`config.json`, custom 프록시, CLI 레퍼런스)로만 확인했습니다.
+  실제 Junie 설치에 대고 실행해 보지 않았습니다. 프록시 `kind`, 설정 파일의 정확한
+  형태, 헤더 형식이 틀렸다면 그것이 원인일 가능성이 크며, 수정은 `agents.ts`의 한
+  줄입니다.
+- **Antigravity CLI는 Junie와 마찬가지로 공개 문서로만 검증했습니다.** Antigravity
+  CLI도 소스가 공개되어 있지 않습니다. API 키 경로는 Google의 Antigravity CLI 문서
+  (설치, 인증, `GOOGLE_GEMINI_BASE_URL` 변수)로 확인했고, 실제 소스나 실제 설치로
+  확인하지는 않았습니다. 계정 로그인 경로는 전혀 검증하지 않았습니다. 그 경로를 뺀
+  이유는 위의 "Antigravity CLI"를 보세요.
+- **custom base URL은 그것이 붙은 에이전트만큼만 테스트되었습니다.** base URL과 wire
+  format 메커니즘 자체는 직접 테스트했습니다(`agents.test.ts` 참고). 그 뒤에 있는
+  특정 서드파티 서버를 처음부터 끝까지 실행해 본 것은 아닐 수 있습니다.
+- **Windows도 처음부터 끝까지 테스트하지 않았습니다.** WSL과 Git Bash는 POSIX 셸이라
+  특별한 처리가 필요 없고, Mac·Linux와 같은 명령을 씁니다. 네이티브 PowerShell은
+  대신 `$env:NAME = 'value'` 문법을 씁니다(`agents.ts`의 `withEnv` 참고). 이것은 단위
+  테스트로 검증했지만 Windows에서 실제 에이전트로 실행해 보지는 않았습니다.
+  Command Prompt(`cmd.exe`)는 지원하지 않습니다. Windows Terminal과 VS Code의 기본
+  터미널인 PowerShell을 쓰세요.
 
-If one of them is wrong, it is worth reporting, and the fix is likely to be one
-line in `agents.ts`.
+이 중 하나가 틀렸다면 보고할 가치가 있으며, 수정은 `agents.ts`의 한 줄일 가능성이
+큽니다.
 
-## Extending it
+## 확장하기
 
-- **Add an agent:** add one entry to the catalogue in `agents.ts`, giving its
-  upstream host, its renderer, its base URL suffix, and its command. That is the
-  whole job. The wizard, the banner and the routing all read from there, so
-  nothing else needs to change.
-- **Add an agent with no fixed upstream at all**, the way OMP has none: give it
-  no upstream host, set `alwaysCustom: true`, and give its one provider entry a
-  bin and a setup file. The wizard then skips the provider question for it
-  entirely and asks the two custom-base-url questions directly. See the OMP
-  entry in `agents.ts` for the whole shape.
-- **Add a wire format:** add a renderer in `render.ts` and name it on the
-  catalogue entry. Unknown shapes already fall back to pretty-printed JSON, so
-  you can iterate safely.
-- **Watch the base URL suffix.** It is per-agent on purpose and never a global
-  rule. Some agents append the whole path to what you give them and so must not
-  have a `/v1`. Some append only the last part and so must have one. Getting it
-  wrong produces a 404 that is hard to read. There is a test for each one.
-- **Nothing to do for a student on an unlisted provider.** "Custom base URL" at
-  the provider question already covers that — see the top of this README. It
-  is not a per-agent thing to add; every supported agent gets it for free.
+- **에이전트 추가:** `agents.ts`의 카탈로그에 항목 하나를 추가하고, upstream 호스트,
+  렌더러, base URL 접미사, 명령을 적습니다. 할 일은 그것이 전부입니다. 마법사, 배너,
+  라우팅이 모두 거기서 읽으므로 다른 곳은 바꿀 필요가 없습니다.
+- **고정된 upstream이 전혀 없는 에이전트 추가**(OMP처럼): upstream 호스트를 주지 않고,
+  `alwaysCustom: true`를 설정하고, 하나뿐인 제공자 항목에 bin과 설정 파일을 줍니다.
+  그러면 마법사는 그 에이전트에서 제공자 질문을 완전히 건너뛰고 custom base URL 질문
+  두 개를 곧바로 묻습니다. 전체 형태는 `agents.ts`의 OMP 항목을 보세요.
+- **wire format 추가:** `render.ts`에 렌더러를 추가하고 카탈로그 항목에 그 이름을
+  적습니다. 모르는 형태는 이미 보기 좋게 정리된 JSON으로 대체되므로 안전하게 반복할 수
+  있습니다.
+- **base URL 접미사를 주의하세요.** 의도적으로 에이전트마다 다르며, 전역 규칙이 아닙니다.
+  어떤 에이전트는 주어진 값 뒤에 경로 전체를 붙이므로 `/v1`이 있으면 안 됩니다. 어떤
+  에이전트는 마지막 부분만 붙이므로 반드시 있어야 합니다. 틀리면 읽기 어려운 404가
+  납니다. 에이전트마다 테스트가 하나씩 있습니다.
+- **목록에 없는 제공자를 쓰는 수강생을 위해 할 일은 없습니다.** 제공자 질문의 "Custom
+  base URL"이 이미 그 경우를 다룹니다. 이 README의 앞부분을 보세요. 에이전트마다 따로
+  추가할 것이 아니며, 지원되는 모든 에이전트가 자동으로 얻습니다.

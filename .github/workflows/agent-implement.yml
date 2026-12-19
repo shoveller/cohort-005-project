@@ -1,92 +1,91 @@
 name: Agent — Implement A Ticket
 
-# The first workflow in the software factory.
+# 소프트웨어 팩토리의 첫 번째 워크플로.
 #
-# WHAT TRIGGERS IT
-#   Someone puts the `agent:implement` label on an issue. That is the whole
-#   interface. No comment, no trigger phrase, no @mention — one label.
+# 무엇이 실행을 시작하는가
+#   누군가 이슈에 `agent:implement` 라벨을 붙인다. 인터페이스는 그것이 전부다.
+#   댓글도, 트리거 문구도, @멘션도 없다 — 라벨 하나뿐이다.
 #
-# WHAT IT DOES
-#   Checks the repo out, gives an agent the ticket and the repo's own
-#   verification checks, and opens a DRAFT pull request with whatever the
-#   agent committed. Draft, always: the human checkpoint we removed from the
-#   *build* has not been removed from the *merge*.
+# 무엇을 하는가
+#   저장소를 checkout하고, 에이전트에게 티켓과 저장소 자체의 검증 절차를 준 뒤,
+#   에이전트가 커밋한 내용으로 DRAFT 풀 리퀘스트를 연다. 언제나 draft다.
+#   *빌드*에서 없앤 사람의 확인 지점을 *병합*에서는 없애지 않았다.
 #
-#   Every run pushes to a branch of its own, `agent/issue-<n>-<run id>`. A
-#   retry never pushes onto the branch an earlier run left behind, so nothing
-#   is there to reject the push and no run's work is lost. Two runs on one
-#   ticket means two pull requests; close the one you do not want.
+#   실행마다 자기만의 브랜치 `agent/issue-<n>-<run id>`로 push한다. 재시도는
+#   앞선 실행이 남긴 브랜치에 절대 push하지 않으므로, push를 거부할 것이 없고
+#   어떤 실행의 작업도 사라지지 않는다. 한 티켓에 실행이 두 번이면 풀 리퀘스트도
+#   두 개다. 원하지 않는 쪽을 닫는다.
 #
-#   The agent itself is a Sandcastle script:
-#   .sandcastle/agent-workflows/implement/implement.ts, with its prompt next
-#   to it in prompt.md.
+#   에이전트 자체는 Sandcastle 스크립트
+#   .sandcastle/agent-workflows/implement/implement.ts이며, 프롬프트는 바로
+#   옆 prompt.md에 있다.
 #
-# WHAT IT NEEDS
-#   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token. To change the
-#     agent or how it is billed, see
-#     .sandcastle/agent-workflows/shared/common.ts.
-#   secrets.FACTORY_PAT — a fine-grained PAT on this repository with Issues,
-#     Pull requests, Contents, Workflows and Actions, all read/write. Every
-#     step that talks to GitHub uses it: reading the ticket, pushing, opening
-#     the pull request, commenting. One token for the whole factory, because some
-#     hops need it anyway — by default the built-in GITHUB_TOKEN cannot open a
-#     pull request at all, and a label it applies starts no workflow.
-#   secrets.GITHUB_TOKEN — supplied by Actions, and now used for one thing:
-#     the checkout. The `permissions:` block below shrinks it to match.
-#   The `agent:implement` label. A fresh clone of this repository does not
-#     have it, and no workflow can create the label that starts it. Create it
-#     once:
+# 필요한 것
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN — 에이전트의 인증 토큰. 에이전트나 과금
+#     방식을 바꾸려면
+#     .sandcastle/agent-workflows/shared/common.ts를 본다.
+#   secrets.FACTORY_PAT — 이 저장소에 대한 fine-grained PAT로, Issues,
+#     Pull requests, Contents, Workflows, Actions 모두 read/write 권한이다.
+#     GitHub와 통신하는 모든 step이 이것을 쓴다. 티켓 읽기, push, 풀 리퀘스트
+#     열기, 댓글 달기. 팩토리 전체에 토큰 하나를 쓰는 이유는 어떤 단계에는
+#     어차피 필요하기 때문이다 — 기본 설정에서 내장 GITHUB_TOKEN은 풀
+#     리퀘스트를 아예 열 수 없고, 이 토큰이 붙인 라벨은 어떤 워크플로도
+#     시작하지 않는다.
+#   secrets.GITHUB_TOKEN — Actions가 제공하며, 이제 한 가지에만 쓴다.
+#     checkout이다. 아래 `permissions:` 블록이 그에 맞게 권한을 줄인다.
+#   `agent:implement` 라벨. 이 저장소를 새로 clone하면 이 라벨이 없고,
+#     워크플로를 시작하는 라벨은 어떤 워크플로도 만들 수 없다. 한 번 만들어
+#     둔다.
 #       gh label create "agent:implement" --color 5319E7 \
 #         --description "Hand this issue to the implementer agent"
 #
-# WHERE THE TOKENS GO
-#   GH_TOKEN is set on the steps that call GitHub, never on the job. The
-#   agent's step, and every step that runs code the agent wrote, has no
-#   GitHub token in its environment. The checkout does not keep one either
-#   (`persist-credentials: false`), so the only step that can push is the one
-#   that hands git the token for that one command.
+# 토큰은 어디로 가는가
+#   GH_TOKEN은 GitHub를 호출하는 step에만 설정하고, 절대 job에 설정하지 않는다.
+#   에이전트의 step과, 에이전트가 쓴 코드를 실행하는 모든 step의 환경에는
+#   GitHub 토큰이 없다. checkout도 토큰을 남기지 않으므로
+#   (`persist-credentials: false`), push할 수 있는 step은 그 명령 하나에만
+#   git에 토큰을 건네는 step뿐이다.
 #
-#   That keeps the token out of the agent's way. It is not a wall. The agent
-#   runs on the same machine as the steps that hold the PAT, with no sandbox,
-#   and a determined one could leave something behind for them to run. The
-#   real defence is who can reach the agent at all: only a collaborator can
-#   open an issue that gets read, only a collaborator's comments get in, and
-#   the label is an approval only a collaborator can give.
+#   이렇게 하면 토큰이 에이전트의 손에 닿지 않는다. 벽은 아니다. 에이전트는
+#   PAT를 가진 step과 같은 머신에서 sandbox 없이 실행되므로, 작정한
+#   에이전트라면 그 step들이 실행할 무언가를 남겨 둘 수 있다. 진짜 방어선은
+#   애초에 누가 에이전트에 닿을 수 있느냐다. 읽히는 이슈는 collaborator만 열 수
+#   있고, collaborator의 댓글만 들어가며, 라벨은 collaborator만 줄 수 있는
+#   승인이다.
 #
-# WHO COMMITS
-#   The agent does, and the repo's own pre-commit hook runs on every commit it
-#   makes — `npm ci` installs it, through husky's `prepare` script, exactly as
-#   it does on your machine. When the hook rejects a commit, the agent reads
-#   the failure, fixes its work and commits again. The hook is code from the
-#   repo, so it runs only where there is no token: every git command that
-#   holds one switches hooks off with `core.hooksPath=/dev/null`.
+# 누가 커밋하는가
+#   에이전트가 한다. 에이전트가 만드는 모든 커밋마다 저장소 자체의 pre-commit
+#   hook이 실행된다 — `npm ci`가 husky의 `prepare` 스크립트로 hook을 설치하며,
+#   당신의 머신에서와 똑같다. hook이 커밋을 거부하면 에이전트는 실패를 읽고,
+#   작업을 고쳐 다시 커밋한다. hook은 저장소에서 온 코드이므로 토큰이 없는
+#   곳에서만 실행된다. 토큰을 가진 모든 git 명령은
+#   `core.hooksPath=/dev/null`로 hook을 끈다.
 #
-# A CAUTION THAT COMES WITH IT
-#   `issues: labeled` fires on issues, which cannot come from a fork. Do not
-#   copy this trigger onto `pull_request_target` — that runs fork code with
-#   this job's secrets, and a fork can label nothing but can change the code
-#   the agent runs.
+# 함께 따라오는 주의 사항
+#   `issues: labeled`는 이슈에서 발생하며, 이슈는 fork에서 올 수 없다. 이
+#   트리거를 `pull_request_target`으로 옮겨 쓰지 않는다 — 그것은 fork 코드를 이
+#   job의 secret과 함께 실행하며, fork는 라벨을 붙일 수는 없어도 에이전트가
+#   실행하는 코드를 바꿀 수 있다.
 
 on:
   issues:
     types: [labeled]
 
-# The permissions block. It is per-workflow, and it is a ceiling on the
-# GITHUB_TOKEN — and the GITHUB_TOKEN now only checks the code out. Everything
-# that writes goes through FACTORY_PAT, whose reach is set where you created
-# it, not here.
+# permissions 블록. 워크플로 단위이며, GITHUB_TOKEN 권한의 상한이다 — 그리고
+# GITHUB_TOKEN은 이제 코드 checkout만 한다. 쓰는 일은 모두 FACTORY_PAT를
+# 거치며, 그 권한 범위는 여기가 아니라 토큰을 만든 곳에서 정한다.
 permissions:
-  contents: read # the checkout
+  contents: read # checkout용
 
-# One run per ticket. A second label event on the same issue waits for the
-# first to finish rather than building the same ticket twice at once.
+# 티켓당 실행 하나. 같은 이슈에 라벨 이벤트가 두 번째로 오면, 같은 티켓을 동시에
+# 두 번 만들지 않고 첫 실행이 끝나기를 기다린다.
 concurrency:
   group: agent-implement-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:
   implement:
-    # Every other label on every other issue stops here, for free.
+    # 다른 모든 이슈의 다른 모든 라벨은 여기서 비용 없이 멈춘다.
     if: github.event.label.name == 'agent:implement'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -94,18 +93,18 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       ISSUE_NUMBER: ${{ github.event.issue.number }}
-      # The run id makes the branch new on every run. See WHAT IT DOES.
+      # run id 덕분에 실행마다 새 브랜치가 된다. `무엇을 하는가`를 본다.
       BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
       - name: Transition labels
-        # The trigger comes off, so putting it back on is how you retry.
-        # `agent:in-progress` goes on until the run ends, however it ends.
+        # 트리거 라벨을 떼므로, 다시 붙이는 것이 재시도 방법이다.
+        # `agent:in-progress`는 실행이 어떻게 끝나든 끝날 때까지 붙어 있다.
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
-          # A fresh clone of this repository does not have these labels yet.
+          # 이 저장소를 새로 clone하면 이 라벨들이 아직 없다.
           gh label create "agent:in-progress" --color FBCA04 \
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
@@ -133,9 +132,9 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Migrate and seed the database
-        # The agent gets a real database, because half of this repo's checks
-        # need one. It is disposable: a fresh one, migrated and seeded, on
-        # every run.
+        # 이 저장소 검증의 절반이 데이터베이스를 필요로 하므로, 에이전트는 진짜
+        # 데이터베이스를 받는다. 일회용이다. 실행마다 migrate와 seed를 마친 새
+        # 데이터베이스를 쓴다.
         run: |
           npm run db:migrate
           npm run db:seed
@@ -147,10 +146,10 @@ jobs:
           git config user.name "agent-factory[bot]"
           git config user.email "agent-factory[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          # Where the agent starts. Anything after this is a commit it made.
+          # 에이전트의 시작점. 이 뒤의 모든 것은 에이전트가 만든 커밋이다.
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          # `npm ci` ran husky, which points git at .husky/_. If it did not,
-          # the agent's commits would skip the hook without anyone noticing.
+          # `npm ci`가 husky를 실행했고, husky는 git이 .husky/_를 보게 한다.
+          # 그러지 않았다면 에이전트의 커밋은 아무도 모르게 hook을 건너뛴다.
           if [ "$(git config core.hooksPath)" != ".husky/_" ]; then
             echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
             exit 1
@@ -161,13 +160,13 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
           set -euo pipefail
-          # A comment reaches the agent only when the person who wrote it has
-          # write access to this repo -- the same filter agent-explore.yml
-          # uses. The factory posts with FACTORY_PAT, so its comments are
-          # yours, and they pass. Explore's findings should: they are what the
-          # implementer most needs to see. The factory's status lines should
-          # not ("Building", "run failed"), so every one of them carries a
-          # hidden `<!-- factory:status -->` and is dropped here.
+          # 댓글은 쓴 사람이 이 저장소에 쓰기 권한이 있을 때만 에이전트에
+          # 닿는다 -- agent-explore.yml이 쓰는 것과 같은 필터다. 팩토리는
+          # FACTORY_PAT로 댓글을 올리므로 그 댓글은 당신의 것이 되어 필터를
+          # 통과한다. explore의 탐색 결과는 통과해야 한다. 구현자가 가장 봐야
+          # 하는 것이기 때문이다. 팩토리의 상태 줄("Building", "run failed")은
+          # 통과하면 안 되므로, 상태 줄마다 숨은 `<!-- factory:status -->`가
+          # 들어 있고 여기서 걸러진다.
           gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
             | jq '.comments |= map(select(
                 (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR"))
@@ -188,9 +187,9 @@ jobs:
         run: npx tsx .sandcastle/agent-workflows/implement/implement.ts
 
       - name: Check the agent committed
-        # The agent owns the commits now, so this step owns the question of
-        # whether there are any. No commit means no pull request, and the run
-        # goes red rather than green-and-empty.
+        # 이제 커밋은 에이전트가 맡으므로, 커밋이 있는지 묻는 일은 이 step이
+        # 맡는다. 커밋이 없으면 풀 리퀘스트도 없고, 실행은 초록색인 채 비어
+        # 있는 대신 빨간색이 된다.
         env:
           BASE: ${{ steps.branch.outputs.base }}
         run: |
@@ -213,8 +212,8 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
           set -euo pipefail
-          # The token exists for this one command. Hooks are off, so nothing
-          # the agent wrote runs while it does.
+          # 토큰은 이 명령 하나를 위해서만 존재한다. hook이 꺼져 있으므로 이
+          # 명령이 도는 동안 에이전트가 쓴 것은 아무것도 실행되지 않는다.
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
@@ -223,13 +222,13 @@ jobs:
       - name: Open the draft pull request
         id: pr
         env:
-          # The one hop that never had a choice: by default the built-in
-          # GITHUB_TOKEN is not allowed to open a pull request, so
-          # `gh pr create` with it fails. This step runs nothing the agent
-          # wrote: it reads the agent's summary as text and hands it to `gh`.
-          # `--attach` uploads the agent's screenshots and swaps each matching
-          # /tmp/evidence path in the body for its URL. It needs a PAT too:
-          # GITHUB_TOKEN is rejected.
+          # 애초에 선택지가 없던 단계 하나. 기본 설정에서 내장 GITHUB_TOKEN은
+          # 풀 리퀘스트를 열 수 없으므로, 그것으로 `gh pr create`를 하면
+          # 실패한다. 이 step은 에이전트가 쓴 것을 아무것도 실행하지 않는다.
+          # 에이전트의 요약을 텍스트로 읽어 `gh`에 넘길 뿐이다.
+          # `--attach`는 에이전트의 스크린샷을 업로드하고, 본문에서 일치하는
+          # 각 /tmp/evidence 경로를 해당 URL로 바꾼다. 이것도 PAT가 필요하다.
+          # GITHUB_TOKEN은 거부된다.
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
           set -euo pipefail
@@ -244,7 +243,7 @@ jobs:
             echo "Nobody has read this yet. That is what the draft state is for."
           } >> "$body_file"
 
-          # nullglob: no screenshots means no --attach, and the PR still opens.
+          # nullglob: 스크린샷이 없으면 --attach도 없고, PR은 그래도 열린다.
           shopt -s nullglob
           attach=()
           for png in /tmp/evidence/*.png; do attach+=(--attach "$png"); done
@@ -275,7 +274,7 @@ jobs:
           [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
           retry=""
           [ "$JOB_STATUS" = "failure" ] && retry=" Re-add \`agent:implement\` to retry."
-          # Tagged, so the next run on this ticket leaves it out of the ticket.
+          # 태그를 달아 두므로, 이 티켓의 다음 실행은 이 댓글을 티켓 내용에서 뺀다.
           gh issue comment "$ISSUE_NUMBER" --body \
             "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
 
