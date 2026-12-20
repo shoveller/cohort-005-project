@@ -64,7 +64,11 @@ function NoteFooter({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <Button type="submit" size="sm" disabled={isSaving || draft.tooLong}>
+      <Button
+        type="submit"
+        size="sm"
+        disabled={isSaving || draft.empty || draft.tooLong}
+      >
         {isSaving ? "Saving..." : "Save note"}
       </Button>
       {error && <span className="text-sm text-destructive">{error}</span>}

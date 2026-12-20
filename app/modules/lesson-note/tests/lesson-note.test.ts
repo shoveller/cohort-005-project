@@ -7,16 +7,32 @@ describe("describeNoteDraft", () => {
     expect(describeNoteDraft("hello")).toEqual({
       length: 5,
       limit: MAX_NOTE_LENGTH,
+      empty: false,
       tooLong: false,
     });
   });
 
-  it("is not too long for an empty draft", () => {
+  it("is empty but not too long for an empty draft", () => {
     expect(describeNoteDraft("")).toEqual({
       length: 0,
       limit: MAX_NOTE_LENGTH,
+      empty: true,
       tooLong: false,
     });
+  });
+
+  it("is empty for a draft of only whitespace", () => {
+    expect(describeNoteDraft("  \n\t ")).toMatchObject({
+      length: 0,
+      empty: true,
+    });
+  });
+
+  it("does not count leading and trailing whitespace, as the server trims it", () => {
+    const draft = describeNoteDraft(`  ${"a".repeat(MAX_NOTE_LENGTH)}\n\n`);
+    expect(draft.length).toBe(MAX_NOTE_LENGTH);
+    expect(draft.empty).toBe(false);
+    expect(draft.tooLong).toBe(false);
   });
 
   it("is not too long at exactly the limit", () => {
