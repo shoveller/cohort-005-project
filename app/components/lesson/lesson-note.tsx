@@ -20,7 +20,7 @@ export function LessonNote({
 
   return (
     <Card className="mb-8">
-      <CardContent>
+      <CardContent className="p-6">
         <div className="mb-1 flex items-center gap-2">
           <NotebookPen className="size-5 text-primary" />
           <h2 className="text-xl font-semibold">Your notes</h2>
